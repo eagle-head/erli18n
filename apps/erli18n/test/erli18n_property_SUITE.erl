@@ -56,7 +56,11 @@
     http_query_value_is_total/1,
     register_roundtrip_equals_reference/1,
     register_twice_equals_once/1,
-    register_batch_order_independent/1
+    register_batch_order_independent/1,
+    erlydtl_decode_is_total/1,
+    erlydtl_decode_family_by_shape/1,
+    erlydtl_decode_count_is_integer/1,
+    erlydtl_decode_binarizes_nonchardata/1
 ]).
 
 %% Number of QuickCheck runs per property. 200 = release-blocking floor
@@ -92,7 +96,11 @@ all() ->
         http_query_value_is_total,
         register_roundtrip_equals_reference,
         register_twice_equals_once,
-        register_batch_order_independent
+        register_batch_order_independent,
+        erlydtl_decode_is_total,
+        erlydtl_decode_family_by_shape,
+        erlydtl_decode_count_is_integer,
+        erlydtl_decode_binarizes_nonchardata
     ].
 
 init_per_suite(Config) ->
@@ -208,6 +216,18 @@ register_batch_order_independent(_Config) ->
     run_property(
         erli18n_register_compiled_props:prop_register_batch_order_independent()
     ).
+
+erlydtl_decode_is_total(_Config) ->
+    run_property(erli18n_erlydtl_props:prop_decode_is_total()).
+
+erlydtl_decode_family_by_shape(_Config) ->
+    run_property(erli18n_erlydtl_props:prop_decode_family_by_shape()).
+
+erlydtl_decode_count_is_integer(_Config) ->
+    run_property(erli18n_erlydtl_props:prop_decode_count_is_integer()).
+
+erlydtl_decode_binarizes_nonchardata(_Config) ->
+    run_property(erli18n_erlydtl_props:prop_decode_binarizes_nonchardata()).
 
 %% =========================
 %% Helpers
