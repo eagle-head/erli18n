@@ -88,9 +88,12 @@ safe across a spawn. The zero-config form (omit the option) composes with the
 Cowboy/Elli middleware for free, **but only when `render/2` runs in the same
 process the middleware set the locale on**: per-process state is not inherited
 across a `spawn`, so a pooled/offloaded render worker starts at
-`which_locale() = undefined` and must be passed the locale explicitly. A non-`default`
-atom option (`{locale, de}`) or a tuple-valued option is not honored — the locale
-option must be a binary or a string.
+`which_locale() = undefined` and must be passed the locale explicitly. The locale
+option must be a binary or a string: a non-`default` atom (`{locale, de}`) is not
+honored (it falls back to the per-process locale), and a **tuple** locale is not
+merely ignored — it is decoded as `{Locale, Context}` (so `{locale, {a, b}}` makes
+a plain `{% trans %}` resolve as `pgettext` under context `b`), which no erlydtl
+render actually produces but is worth knowing when passing the option by hand.
 
 ## Count normalization
 
@@ -127,9 +130,12 @@ The threat boundary is **catalog ingestion, never render**. erlydtl emits catalo
 literal text raw and auto-escapes only the interpolated `{{ var }}` *values*, so
 whoever authors a `msgstr` is a de-facto template author (this is erlydtl's model
 for any `translation_fun`). Treat `.po` msgstrs as reviewed template-author input
-and never route user or request input into a `msgstr`. Because the bridge is
-render-time only, the returned bytes are never re-parsed, so catalog content
-cannot inject template syntax.
+and never route user or request input into a `msgstr`. The same rule applies to the
+lookup *key*: a `{{ _(Var) }}` whose `Var` is untrusted and misses the catalog is
+echoed verbatim (that is the miss contract) and then emitted raw by erlydtl, so
+`_(Var)` must not carry request input either. Because the bridge is render-time
+only, the returned bytes are never re-parsed, so catalog content cannot inject
+template syntax.
 
 ## References
 
