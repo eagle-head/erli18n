@@ -16,6 +16,7 @@ Modern, GNU `gettext`–compatible internationalization (i18n) for Erlang/OTP �
 > - 🌍 **Real CLDR pluralization** — a true `Plural-Forms` evaluator backed by the upstream CLDR plural rules, inlined for offline use.
 > - ⚡ **Copy-free lookups** — reads run straight from `persistent_term` in your own process, with no copy onto the caller heap and no lock; only writes go through a `gen_server`. No bottleneck on the hot path.
 > - 🌐 **Per-request localization for Cowboy & Elli** — optional `erli18n_cowboy` / `erli18n_elli` middleware negotiate the request locale (query → cookie → `Accept-Language`) and set it before your handler, so handlers translate with no locale argument. Both are optional like `telemetry`: not pulled into the published `kernel` + `stdlib` build.
+> - 📄 **erlydtl template bridge** — optional `erli18n_erlydtl` translates `{% trans %}` / `{% blocktrans %}` tags through gettext (contexts, CLDR plurals, per-request locale) while erlydtl keeps `{{ var }}` interpolation. It references zero erlydtl functions, so it needs no analyzer suppressions and stays optional like `telemetry`.
 
 ## Quickstart
 
@@ -213,6 +214,22 @@ The query seam is **total and fail-soft on both adapters**: each adapter feeds t
 
 **Mind the spawn boundary.** As above, the locale is per-process and is **not** inherited across a spawn. Cowboy and Elli run the middleware and handler in one request process, so the handler sees it — but any cross-process handoff (a pooled worker, a shared `gen_server`, a `Task`-style spawn, a Cowboy stream handler that offloads) starts at `which_locale() = undefined`. Capture `Locale = erli18n:which_locale()` and re-`setlocale/1` it in the worker, or pass it explicitly. The adapters also set `logger` process metadata `#{locale => L}` by default so request logs carry it. The `erli18n_cowboy` module docs cover the full hazard, the mitigations, and a Phoenix interop note (no Elixir dependency).
 
+## Templates (erlydtl)
+
+If your views are [erlydtl](https://github.com/erlydtl/erlydtl) templates, the optional [`erli18n_erlydtl`](https://hexdocs.pm/erli18n/erli18n_erlydtl.html) bridge translates their `{% trans %}` / `{% blocktrans %}` tags through erli18n — contexts, CLDR plurals, hot-reloadable catalogs, per-request locale — while erlydtl keeps ownership of `{{ var }}` interpolation and auto-escaping. Build one `translation_fun` bound to a domain and pass it in `render/2`:
+
+```erlang
+%% Load the template-facing catalogs into a dedicated domain, once at boot.
+{ok, _} = erli18n_server:ensure_loaded(web, <<"pt_BR">>, "priv/.../web.po"),
+{ok, home} = erlydtl:compile_template(TemplateBin, home),
+
+TFun = erli18n_erlydtl:translation_fun(web),   %% build once, reuse the value
+%% Explicit locale (spawn-safe), or omit {locale,_} to reuse the middleware's which_locale/0:
+{ok, Html} = home:render(Ctx, [{translation_fun, TFun}, {locale, erli18n:which_locale()}]).
+```
+
+The mapping (`{% trans %}` → `gettext`, `context` → `pgettext`, counted `{% blocktrans %}` → `ngettext`/`npgettext`) is done by the pure, exported `decode/2`. It composes with the Cowboy/Elli middleware for free: omit the `locale` option and the fun reads the per-process locale the middleware already set. The integration is **inverted** — the bridge references zero erlydtl functions (erlydtl calls *into* the fun), so it is not an `optional_applications` entry and carries no analyzer suppressions. Catalogs are authored in erlydtl's `{{ var }}` placeholder dialect (not `%{var}`), so keep them in a dedicated domain. `erlydtl` is a test-only dependency here; the published package still runs on `kernel` + `stdlib` alone.
+
 ## Core concepts
 
 A few things worth knowing before you reach for the API:
@@ -279,7 +296,7 @@ OTP 27 is the floor because the public modules use the native `-doc` / `-moduled
 
 - **API reference** — published on [HexDocs](https://hexdocs.pm/erli18n/), generated from the native `-doc` / `-moduledoc` attributes (OTP 27+ documentation). Every public module and function is documented there.
 - **Changelog & design decisions** — [`CHANGELOG.md`](CHANGELOG.md) records each release, the versioning policy, and the `.po`-semantics and pluralization decisions behind the implementation.
-- **Examples** — the `.po` fixtures under [`apps/erli18n/test/`](https://github.com/eagle-head/erli18n/tree/main/apps/erli18n/test) cover plural forms, contexts, fuzzy entries, encodings, and edge cases — a practical reference for what `erli18n` accepts. A runnable downstream consumer lives under [`examples/erli18n_demo/`](https://github.com/eagle-head/erli18n/tree/main/examples/erli18n_demo), with real `gettext` call sites and committed catalogs. Two runnable middleware examples show per-request locale negotiation end to end: [`examples/erli18n_cowboy_demo/`](https://github.com/eagle-head/erli18n/tree/main/examples/erli18n_cowboy_demo) (Cowboy) and [`examples/erli18n_elli_demo/`](https://github.com/eagle-head/erli18n/tree/main/examples/erli18n_elli_demo) (Elli).
+- **Examples** — the `.po` fixtures under [`apps/erli18n/test/`](https://github.com/eagle-head/erli18n/tree/main/apps/erli18n/test) cover plural forms, contexts, fuzzy entries, encodings, and edge cases — a practical reference for what `erli18n` accepts. A runnable downstream consumer lives under [`examples/erli18n_demo/`](https://github.com/eagle-head/erli18n/tree/main/examples/erli18n_demo), with real `gettext` call sites and committed catalogs. Two runnable middleware examples show per-request locale negotiation end to end: [`examples/erli18n_cowboy_demo/`](https://github.com/eagle-head/erli18n/tree/main/examples/erli18n_cowboy_demo) (Cowboy) and [`examples/erli18n_elli_demo/`](https://github.com/eagle-head/erli18n/tree/main/examples/erli18n_elli_demo) (Elli), and [`examples/erli18n_erlydtl_demo/`](https://github.com/eagle-head/erli18n/tree/main/examples/erli18n_erlydtl_demo) renders erlydtl templates through the bridge.
 
 ## Development
 
