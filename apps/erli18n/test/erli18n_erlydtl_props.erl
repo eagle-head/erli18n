@@ -134,8 +134,11 @@ prop_decode_count_is_integer() ->
     ).
 
 %% Regression guard for the badarg-on-non-chardata path: a runtime `_(Var)`
-%% phrase can be any non-chardata term (integer/atom/tuple/map); `decode/2` must
-%% still binarize it into a `binary()` msgid and never raise.
+%% phrase can be any non-chardata term (integer/atom/tuple/map). `decode/2` must
+%% not raise, and `bin/1` maps every such term to the EMPTY binary (`bin(_Other)`),
+%% so the emitted msgid is exactly `<<>>` — asserting `<<>>` (not merely
+%% `is_binary/1`) pins the documented behavior and catches a regression that
+%% mapped a non-chardata term to a non-empty key.
 prop_decode_binarizes_nonchardata() ->
     ?FORALL(
         {Phrase, Loc},
@@ -143,13 +146,13 @@ prop_decode_binarizes_nonchardata() ->
         begin
             try erli18n_erlydtl:decode(Phrase, Loc) of
                 {{gettext, M}, _LocTerm} ->
-                    is_binary(M) orelse
-                        ct_fail("prop_decode_binarizes_nonchardata gettext non-binary", [
+                    M =:= <<>> orelse
+                        ct_fail("prop_decode_binarizes_nonchardata gettext not empty", [
                             M, Phrase, Loc
                         ]);
                 {{pgettext, _Ctx, M}, _LocTerm} ->
-                    is_binary(M) orelse
-                        ct_fail("prop_decode_binarizes_nonchardata pgettext non-binary", [
+                    M =:= <<>> orelse
+                        ct_fail("prop_decode_binarizes_nonchardata pgettext not empty", [
                             M, Phrase, Loc
                         ]);
                 Other ->
@@ -171,11 +174,13 @@ prop_decode_binarizes_nonchardata() ->
 %% =========================
 
 %% Valid erlydtl chardata a `{% trans %}` / `{% blocktrans %}` literal arrives
-%% as: binaries (with `{{ var }}` markers intact), a codepoint list, a deep
-%% iolist, AND invalid-encoding chardata (a lone surrogate, an out-of-range
-%% codepoint) so `bin/1`'s encoding-error fallback is exercised.
+%% as: the empty binary (an empty msgid), binaries (with `{{ var }}` markers
+%% intact), a codepoint list, a deep iolist, AND invalid-encoding chardata (a lone
+%% surrogate, an out-of-range codepoint) so `bin/1`'s encoding-error fallback is
+%% exercised.
 chardata_gen() ->
     oneof([
+        ~"",
         ~"Welcome",
         ~"Hi {{ name }}",
         "Home",
