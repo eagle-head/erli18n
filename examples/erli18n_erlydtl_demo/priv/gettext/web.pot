@@ -1,0 +1,25 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/erli18n_erlydtl_demo.erl
+msgid "Welcome"
+msgstr ""
+
+#: src/erli18n_erlydtl_demo.erl
+msgctxt "menu"
+msgid "Home"
+msgstr ""
+
+#: src/erli18n_erlydtl_demo.erl
+msgid "Hi {{ name }}"
+msgstr ""
+
+#: src/erli18n_erlydtl_demo.erl
+msgid "{{ n }} message"
+msgid_plural "{{ n }} messages"
+msgstr[0] ""
+msgstr[1] ""

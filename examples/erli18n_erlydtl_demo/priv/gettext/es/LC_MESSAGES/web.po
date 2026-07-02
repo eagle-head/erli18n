@@ -1,0 +1,24 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/erli18n_erlydtl_demo.erl
+msgid "Welcome"
+msgstr "Bienvenido"
+
+#: src/erli18n_erlydtl_demo.erl
+msgctxt "menu"
+msgid "Home"
+msgstr "Inicio"
+
+#: src/erli18n_erlydtl_demo.erl
+msgid "Hi {{ name }}"
+msgstr "Hola {{ name }}"
+
+#: src/erli18n_erlydtl_demo.erl
+msgid "{{ n }} message"
+msgid_plural "{{ n }} messages"
+msgstr[0] "{{ n }} mensaje"
+msgstr[1] "{{ n }} mensajes"
