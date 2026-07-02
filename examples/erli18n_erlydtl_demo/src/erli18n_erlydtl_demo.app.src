@@ -6,7 +6,8 @@
     {applications, [
         kernel,
         stdlib,
-        erli18n
+        erli18n,
+        erlydtl
     ]},
     {env, []},
     {modules, []},
