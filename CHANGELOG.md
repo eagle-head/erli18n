@@ -23,8 +23,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the request locale (query → cookie → `Accept-Language`) and translates in the
   handler with no locale argument, with committed `pt_BR` / `es` catalogs and a
   `curl` matrix proving each negotiation source. Like `examples/erli18n_demo`,
-  each lives outside `apps/` and surfaces the unpublished in-repo `erli18n`
-  through a gitignored `_checkouts/` symlink.
+  each lives outside `apps/` and surfaces the in-repo `erli18n` through a
+  gitignored `_checkouts/` symlink.
+
+- **A runnable erlydtl template example under `examples/`.**
+  `examples/erli18n_erlydtl_demo/` is a standalone rebar3 project that
+  demonstrates the optional `erli18n_erlydtl` bridge end to end — one erlydtl
+  template whose `{% trans %}` / `{% blocktrans %}` tags translate through
+  gettext (contexts, CLDR plurals, per-request locale) while erlydtl keeps
+  `{{ var }}` interpolation, rendered in `pt_BR`, `es`, and a source-fallback
+  `en`, with committed catalogs authored in erlydtl's `{{ var }}` placeholder
+  dialect. Like the other examples, it lives outside `apps/` and resolves the
+  in-repo `erli18n` — which carries the still-unreleased bridge — through a
+  gitignored `_checkouts/` symlink.
 
 ### Changed
 

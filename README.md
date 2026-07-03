@@ -12,7 +12,7 @@ This repository is a **rebar3 umbrella** that ships **two separately-published H
 
 | Package | Path | What it is |
 | ------- | ---- | ---------- |
-| [`erli18n`](apps/erli18n/) | [`apps/erli18n/`](apps/erli18n/) | The runtime i18n library — `.po`/`.pot` loading, CLDR pluralization, copy-free `persistent_term` lookups, and the full GNU gettext facade family (`gettext`, `ngettext`, `pgettext`, `npgettext`, plus interpolating `f`-suffix siblings), and optional per-request localization middleware for Cowboy & Elli. |
+| [`erli18n`](apps/erli18n/) | [`apps/erli18n/`](apps/erli18n/) | The runtime i18n library — `.po`/`.pot` loading, CLDR pluralization, copy-free `persistent_term` lookups, and the full GNU gettext facade family (`gettext`, `ngettext`, `pgettext`, `npgettext`, plus interpolating `f`-suffix siblings), optional per-request localization middleware for Cowboy & Elli, and an optional erlydtl template bridge. |
 | [`rebar3_erli18n`](apps/rebar3_erli18n/) | [`apps/rebar3_erli18n/`](apps/rebar3_erli18n/) | The companion rebar3 plugin — an Erlang-native string extractor that walks your source's abstract forms and produces `.pot` templates, giving you `rebar3 erli18n {extract,merge,check,report,compile}`. It is a separate Hex package that depends on `erli18n`. |
 
 The two packages have **independent versions**, coupled only by the plugin's `~>` dependency constraint on the library (the plugin reuses `erli18n`'s public PO read/serialize API across the package boundary). The umbrella co-locates them for atomic cross-package changes and shared tooling; each is published to Hex on its own.
@@ -35,7 +35,7 @@ For the string-extraction plugin — installation as a `{plugins, [...]}` entry 
 
 ➡️ **[`apps/rebar3_erli18n/README.md`](apps/rebar3_erli18n/README.md)**
 
-A runnable downstream consumer that wires up both — real `gettext` call sites and committed catalogs — lives under [`examples/erli18n_demo/`](examples/erli18n_demo). Two runnable middleware examples show per-request locale negotiation in a web server: [`examples/erli18n_cowboy_demo/`](examples/erli18n_cowboy_demo) (Cowboy) and [`examples/erli18n_elli_demo/`](examples/erli18n_elli_demo) (Elli).
+A runnable downstream consumer that wires up both — real `gettext` call sites and committed catalogs — lives under [`examples/erli18n_demo/`](examples/erli18n_demo). Two runnable middleware examples show per-request locale negotiation in a web server: [`examples/erli18n_cowboy_demo/`](examples/erli18n_cowboy_demo) (Cowboy) and [`examples/erli18n_elli_demo/`](examples/erli18n_elli_demo) (Elli). A third example, [`examples/erli18n_erlydtl_demo/`](examples/erli18n_erlydtl_demo), renders erlydtl templates whose `{% trans %}` / `{% blocktrans %}` tags translate through the `erli18n_erlydtl` bridge.
 
 ## Repository layout
 
@@ -56,7 +56,8 @@ A runnable downstream consumer that wires up both — real `gettext` call sites 
 ├── examples/                 # runnable standalone example apps:
 │   ├── erli18n_demo/         #   downstream consumer of both packages
 │   ├── erli18n_cowboy_demo/  #   per-request localization middleware (Cowboy)
-│   └── erli18n_elli_demo/    #   per-request localization middleware (Elli)
+│   ├── erli18n_elli_demo/    #   per-request localization middleware (Elli)
+│   └── erli18n_erlydtl_demo/ #   erlydtl template tags via the bridge
 ├── scripts/                # gen_docs.sh + ex_doc_config.escript (doc helpers)
 ├── rebar.config            # umbrella-wide settings only (plugins, profiles,
 │                           #   dialyzer/xref/hank/erlfmt policy) — no
