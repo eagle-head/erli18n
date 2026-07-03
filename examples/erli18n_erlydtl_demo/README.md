@@ -36,8 +36,10 @@ erli18n's `%{var}` (`gettextf` / `ngettextf`) dialect. Keeping them in their own
 
 ## First-time setup
 
-`erli18n` 0.7.0 is not yet on Hex, so this example resolves it from the in-repo
-source through a gitignored `_checkouts/` symlink. Create it once:
+The `erli18n_erlydtl` bridge is not yet published — the current Hex release of
+`erli18n` (0.7.0) predates it — so this example resolves `erli18n` from the
+in-repo source (which carries the bridge) through a gitignored `_checkouts/`
+symlink. Create it once:
 
 ```sh
 ln -s ../../../apps/erli18n examples/erli18n_erlydtl_demo/_checkouts/erli18n

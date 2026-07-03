@@ -30,8 +30,9 @@ see the module docs.)
 
 ## First-time setup
 
-`erli18n` 0.7.0 is not yet on Hex, so this example resolves it from the in-repo
-source through a gitignored `_checkouts/` symlink. Create it once:
+This example resolves `erli18n` from the in-repo source through a gitignored
+`_checkouts/` symlink, so it always builds against the umbrella's current HEAD
+rather than the last Hex release. Create it once:
 
 ```sh
 ln -s ../../../apps/erli18n examples/erli18n_cowboy_demo/_checkouts/erli18n
