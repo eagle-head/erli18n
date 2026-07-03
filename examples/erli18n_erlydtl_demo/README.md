@@ -36,16 +36,18 @@ erli18n's `%{var}` (`gettextf` / `ngettextf`) dialect. Keeping them in their own
 
 ## First-time setup
 
-The `erli18n_erlydtl` bridge is not yet published — the current Hex release of
-`erli18n` (0.7.0) predates it — so this example resolves `erli18n` from the
-in-repo source (which carries the bridge) through a gitignored `_checkouts/`
-symlink. Create it once:
+The `erli18n_erlydtl` bridge shipped in `erli18n` 0.8.0, so a real app can depend
+on `{erli18n, "~> 0.8"}` from Hex. This example instead resolves `erli18n` from
+the in-repo source through a gitignored `_checkouts/` symlink, so it always builds
+against the umbrella's current HEAD rather than the last Hex release. Create it
+once:
 
 ```sh
 ln -s ../../../apps/erli18n examples/erli18n_erlydtl_demo/_checkouts/erli18n
 ```
 
-(`erlydtl` resolves from its pinned git tag — see `rebar.config`.)
+(`erlydtl` resolves from its pinned git tag `0.15.0` — that tag is not on Hex, but
+the bridge works with the Hex `erlydtl` 0.14.0 just as well; see `rebar.config`.)
 
 ## Run
 
