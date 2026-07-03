@@ -60,11 +60,9 @@ prop_decode_is_total() ->
         {phrase_gen(), dtl_locale_gen()},
         begin
             try erli18n_erlydtl:decode(Phrase, Loc) of
-                {Plan, _LocTerm} ->
+                Plan ->
                     valid_plan(Plan) orelse
-                        ct_fail("prop_decode_is_total bad plan", [Plan, Phrase, Loc]);
-                Other ->
-                    ct_fail("prop_decode_is_total bad shape", [Other, Phrase, Loc])
+                        ct_fail("prop_decode_is_total invalid plan", [Plan, Phrase, Loc])
             catch
                 Class:Reason:Stack ->
                     ct_fail("prop_decode_is_total crashed", [Class, Reason, Stack, Phrase, Loc])
@@ -82,7 +80,7 @@ prop_decode_family_by_shape() ->
         begin
             Expected = expected_tag(Phrase, Loc),
             try erli18n_erlydtl:decode(Phrase, Loc) of
-                {Plan, _LocTerm} when is_tuple(Plan) ->
+                Plan when is_tuple(Plan) ->
                     element(1, Plan) =:= Expected orelse
                         ct_fail(
                             "prop_decode_family_by_shape wrong family",
@@ -111,12 +109,12 @@ prop_decode_count_is_integer() ->
         begin
             Phrase = {S, {P, N}},
             try erli18n_erlydtl:decode(Phrase, Loc) of
-                {{ngettext, _M, _P, Count}, _LocTerm} ->
+                {ngettext, _M, _P, Count} ->
                     is_integer(Count) orelse
                         ct_fail("prop_decode_count_is_integer ngettext non-integer", [
                             Count, Phrase, Loc
                         ]);
-                {{npgettext, _Ctx, _M, _P, Count}, _LocTerm} ->
+                {npgettext, _Ctx, _M, _P, Count} ->
                     is_integer(Count) orelse
                         ct_fail("prop_decode_count_is_integer npgettext non-integer", [
                             Count, Phrase, Loc
@@ -145,12 +143,12 @@ prop_decode_binarizes_nonchardata() ->
         {nonchardata_gen(), dtl_locale_gen()},
         begin
             try erli18n_erlydtl:decode(Phrase, Loc) of
-                {{gettext, M}, _LocTerm} ->
+                {gettext, M} ->
                     M =:= <<>> orelse
                         ct_fail("prop_decode_binarizes_nonchardata gettext not empty", [
                             M, Phrase, Loc
                         ]);
-                {{pgettext, _Ctx, M}, _LocTerm} ->
+                {pgettext, _Ctx, M} ->
                     M =:= <<>> orelse
                         ct_fail("prop_decode_binarizes_nonchardata pgettext not empty", [
                             M, Phrase, Loc

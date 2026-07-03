@@ -164,7 +164,7 @@ The erlydtl `locale` a render passes as the fun's second argument: the bare
 `context "…"`. `term()` because the option is caller-supplied (commonly a binary,
 a string, or erlydtl's default atom `default`).
 """.
--type dtl_locale() :: term() | {term(), unicode:chardata()}.
+-type dtl_locale() :: term().
 
 -doc "The gettext call `decode/2` selects, with its arguments already binarized.".
 -type plan() ::
@@ -189,26 +189,33 @@ TFun = erli18n_erlydtl:translation_fun(web),
 -spec translation_fun(erli18n:domain()) ->
     fun((phrase(), dtl_locale()) -> erli18n:translation()).
 translation_fun(Domain) when is_atom(Domain) ->
+    %% The one `plan()` tuple `decode/2` builds is the irreducible per-node
+    %% allocation: a pure, erli18n-free classifier must return its decision as data
+    %% (Erlang has no multi-value return), and `run/3` dispatches on that data. There
+    %% is no outer wrapper tuple — the locale is a pure function of `DtlLocale` alone
+    %% (independent of `Phrase`), so `resolve_locale/1` derives it directly from the
+    %% same argument rather than having `decode/2` bundle and return it.
     fun(Phrase, DtlLocale) ->
-        {Plan, Loc} = decode(Phrase, DtlLocale),
-        run(Domain, Plan, resolve_locale(Loc))
+        run(Domain, decode(Phrase, DtlLocale), resolve_locale(DtlLocale))
     end.
 
 -doc """
-Decodes an erlydtl `(Phrase, Locale)` pair into the gettext call to make and the
-locale term to resolve. Pure and total — exported so the mapping can be
-property-tested without erlydtl (or a running erli18n) loaded.
+Decodes an erlydtl `(Phrase, Locale)` pair into the `plan()` — the gettext call to
+make, with its arguments already binarized and its count normalized. Pure and
+total — exported so the mapping can be property-tested without erlydtl (or a
+running erli18n) loaded.
 
 The plural tuple `{Singular, {Plural, Count}}` selects the n-family; a
-`{Locale, Context}` second argument selects the contextual family. Every msgid and
-context is binarized and every count normalized here, so the returned `plan()`
-already satisfies erli18n's argument guards.
+`{Locale, Context}` second argument selects the contextual family (the locale half
+of that pair is irrelevant here — `resolve_locale/1` handles it). Every msgid and
+context is binarized and every count normalized, so the returned `plan()` already
+satisfies erli18n's argument guards.
 """.
--spec decode(phrase(), dtl_locale()) -> {plan(), term()}.
-decode({S, {P, N}}, {Loc, Ctx}) -> {{npgettext, bin(Ctx), bin(S), bin(P), count(N)}, Loc};
-decode({S, {P, N}}, Loc) -> {{ngettext, bin(S), bin(P), count(N)}, Loc};
-decode(Msgid, {Loc, Ctx}) -> {{pgettext, bin(Ctx), bin(Msgid)}, Loc};
-decode(Msgid, Loc) -> {{gettext, bin(Msgid)}, Loc}.
+-spec decode(phrase(), dtl_locale()) -> plan().
+decode({S, {P, N}}, {_Loc, Ctx}) -> {npgettext, bin(Ctx), bin(S), bin(P), count(N)};
+decode({S, {P, N}}, _Loc) -> {ngettext, bin(S), bin(P), count(N)};
+decode(Msgid, {_Loc, Ctx}) -> {pgettext, bin(Ctx), bin(Msgid)};
+decode(Msgid, _Loc) -> {gettext, bin(Msgid)}.
 
 -spec run(erli18n:domain(), plan(), erli18n:locale()) -> erli18n:translation().
 run(Domain, {gettext, M}, L) -> erli18n:gettext(Domain, M, L);
@@ -216,11 +223,15 @@ run(Domain, {pgettext, C, M}, L) -> erli18n:pgettext(Domain, C, M, L);
 run(Domain, {ngettext, M, P, N}, L) -> erli18n:ngettext(Domain, M, P, N, L);
 run(Domain, {npgettext, C, M, P, N}, L) -> erli18n:npgettext(Domain, C, M, P, N, L).
 
-%% A binary/string `locale` option wins; anything else (erlydtl's default atom
-%% `default`, or a foreign term) falls back to the per-process locale set by
-%% setlocale/1, then to the application default. Always yields a binary, so
-%% erli18n's is_binary(Locale) guard on the explicit-locale arities can never fail.
--spec resolve_locale(term()) -> erli18n:locale().
+%% Resolves the locale from the erlydtl `locale` render argument. A `{Locale,
+%% Context}` pair (a tag with `context "…"`) contributes only its locale half here.
+%% A binary/string locale wins; anything else (erlydtl's default atom `default`, or
+%% a foreign term) falls back to the per-process locale set by setlocale/1, then to
+%% the application default. Always yields a binary, so erli18n's is_binary(Locale)
+%% guard on the explicit-locale arities can never fail.
+-spec resolve_locale(dtl_locale()) -> erli18n:locale().
+resolve_locale({Loc, _Ctx}) ->
+    resolve_locale(Loc);
 resolve_locale(L) when is_binary(L) -> L;
 resolve_locale(L) when is_list(L) -> bin(L);
 resolve_locale(_Other) ->
