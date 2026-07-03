@@ -25,6 +25,8 @@ The `1.0.0` release commits to API stability. Tag bumps to `1.0.0` only when **a
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-07-03
+
 ### Added
 
 - **Optional erlydtl template bridge (`erli18n_erlydtl`).** A new **optional**
@@ -749,7 +751,8 @@ prefixed tag (`erli18n-vX.Y.Z`), so these point at the `erli18n`-scoped tags
 rather than the legacy single `vX.Y.Z` tags. See `.github/workflows/release.yml`.
 -->
 
-[Unreleased]: https://github.com/eagle-head/erli18n/compare/erli18n-v0.7.0...HEAD
+[Unreleased]: https://github.com/eagle-head/erli18n/compare/erli18n-v0.8.0...HEAD
+[0.8.0]: https://github.com/eagle-head/erli18n/releases/tag/erli18n-v0.8.0
 [0.7.0]: https://github.com/eagle-head/erli18n/releases/tag/erli18n-v0.7.0
 [0.6.1]: https://github.com/eagle-head/erli18n/releases/tag/erli18n-v0.6.1
 [0.6.0]: https://github.com/eagle-head/erli18n/releases/tag/erli18n-v0.6.0
