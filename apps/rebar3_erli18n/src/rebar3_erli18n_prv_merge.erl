@@ -32,9 +32,14 @@ parse/dump round-trip cannot:
 
 -export([init/1, do/1, format_error/1]).
 
-%% `previous_of/1` is exported for white-box testing only (build-tool
-%% internal, not a published Hex API). See its `-doc` for the full rationale.
--export([previous_of/1]).
+%% `previous_of/1` and `write_po/2` are exported for white-box testing only
+%% (build-tool internal, not a published Hex API). `write_po/2`'s structured
+%% write-failure arms (`filelib:ensure_dir` / `file:write_file` errors) are only
+%% reachable ROOT-SAFELY by calling it directly: through `do/1` they sit behind
+%% `read_old`, which intercepts a directory / `enotdir` `.po` path as a read error
+%% before the write is ever attempted — so a permission fault (which root bypasses)
+%% would otherwise be the only trigger. See each function's `-doc`.
+-export([previous_of/1, write_po/2]).
 
 -define(PROVIDER, merge).
 -define(NAMESPACE, erli18n).

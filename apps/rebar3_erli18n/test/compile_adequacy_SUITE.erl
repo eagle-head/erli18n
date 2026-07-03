@@ -35,6 +35,7 @@ fuzzy exclusion, or the co-registration of the other four providers fails here.
     non_list_config_is_noop/1,
     non_boolean_include_fuzzy_uses_default/1,
     non_list_gen_dir_uses_default/1,
+    non_integer_cap_uses_default/1,
     absolute_gen_dir_used_verbatim/1,
     relative_gen_dir_without_project_apps_uses_state_dir/1,
     compiled_domains_list_scopes_build/1,
@@ -72,6 +73,7 @@ all() ->
         non_list_config_is_noop,
         non_boolean_include_fuzzy_uses_default,
         non_list_gen_dir_uses_default,
+        non_integer_cap_uses_default,
         absolute_gen_dir_used_verbatim,
         relative_gen_dir_without_project_apps_uses_state_dir,
         compiled_domains_list_scopes_build,
@@ -350,6 +352,17 @@ non_list_gen_dir_uses_default(Config) ->
     %% A non-list {gen_dir, _} degrades to the default "src/erli18n_gen".
     write_po(Config, "fr", "default", simple_po()),
     {ok, _} = run(Config, [], [{compiled_catalogs, true}, {gen_dir, not_a_list}]),
+    ?assert(filelib:is_file(carrier_path(Config, default, <<"fr">>))).
+
+non_integer_cap_uses_default(Config) ->
+    %% An ill-typed size cap — a negative {max_po_bytes, -1} (fails the
+    %% `is_integer(N), N >= 0` guard) or a non-integer {max_entries, _} — degrades
+    %% to the built-in default via cfg_bound/3's `_Other -> Default` arm, so the
+    %% build still succeeds under the default cap rather than crashing.
+    write_po(Config, "fr", "default", simple_po()),
+    {ok, _} = run(Config, [], [
+        {compiled_catalogs, true}, {max_po_bytes, -1}, {max_entries, not_a_number}
+    ]),
     ?assert(filelib:is_file(carrier_path(Config, default, <<"fr">>))).
 
 absolute_gen_dir_used_verbatim(Config) ->
