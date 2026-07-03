@@ -17,11 +17,13 @@ Each case pins one behavior that `providers_SUITE`, `extract_SUITE`,
 - the `is_dir(LC_MESSAGES)` locale filter in the report;
 - the jaro empty/identical/unicode contract.
 
-Two cases assert the documented structural `{error, _}` write-failure contract
-by injecting a directory-permission fault. When the fault cannot be applied
-(for example, running as root, where permissions do not block the write) they
-`{skip, ...}` cleanly. This mirrors the `providers_SUITE` rebar3-state harness
-and the `po_meta_SUITE` msgfmt skip-guard idiom.
+Two cases assert the documented structural `{write_failed, Path, _}` contract of
+merge's `write_po/2` by injecting a STRUCTURAL filesystem fault — a target that is
+a directory (`eisdir`) or nested under a regular file (`enotdir`) — which root
+cannot bypass, so they run on every host with no `{skip, ...}`. They call the
+white-box-exported `write_po/2` directly because through `do/1` the write arm sits
+behind `read_old` (a directory / `enotdir` `.po` path is reported as a read error
+before the write). This mirrors the `providers_SUITE` rebar3-state harness.
 """.
 
 -include_lib("common_test/include/ct.hrl").
@@ -478,38 +480,21 @@ extract_write_failure_returns_error(Config) ->
     ok = filelib:ensure_path(PotAsDir),
     ?assertMatch({error, _}, rebar3_erli18n_prv_extract:do(state(Config, []))).
 
-%% When the target `.po` cannot be written, merge `do/1` returns
-%% `{error, string()}`. The locale is brand-new so read_old hits enoent and
-%% returns an empty catalog, so the WRITE path is reached rather than the read
-%% path. The LC_MESSAGES dir is made read-only so `file:write_file(Path, ...)`
-%% returns `{error, eacces}`, and `do/1` must surface that as a structured
-%% error rather than crash on a hard `ok = file:write_file(...)` match. On a
-%% root host the permission cannot block the write, so the case skips cleanly.
+%% `write_po/2`'s `file:write_file` FAILURE arm surfaces a structured
+%% `{write_failed, Path, Reason}` (not a `badmatch` crash). Writing to a path that
+%% is an existing DIRECTORY yields `{error, eisdir}` — a STRUCTURAL fault root
+%% cannot bypass (unlike a permission fault), so this runs on EVERY host, root or
+%% not. It is exercised directly (white-box): through merge `do/1` this arm sits
+%% behind `read_old`, which reports a directory `.po` path as a read error before
+%% the write is ever attempted (only a permission mismatch, which root bypasses,
+%% could otherwise reach it).
 merge_write_failure_returns_error(Config) ->
-    write_consumer(Config, greet_module([<<"Hello">>])),
-    {ok, _} = rebar3_erli18n_prv_extract:do(state(Config, [])),
-    Po = po_path(Config, "pt_BR", "default"),
-    Dir = filename:dirname(Po),
-    %% Create the LC_MESSAGES dir (Po itself stays absent -> read_old=enoent).
-    ok = filelib:ensure_dir(Po),
-    ok = file:change_mode(Dir, 8#0500),
-    Probe = filename:join(Dir, "probe"),
-    case file:write_file(Probe, <<>>) of
-        {error, _} ->
-            %% Non-root: writes into Dir are genuinely blocked. Restore the
-            %% mode via `after` so a badmatch crash cannot
-            %% leave the dir unwritable for priv_dir teardown.
-            try
-                Result = rebar3_erli18n_prv_merge:do(state(Config, [{locale, "pt_BR"}])),
-                ?assertMatch({error, _}, Result)
-            after
-                file:change_mode(Dir, 8#0700)
-            end;
-        ok ->
-            ok = file:delete(Probe),
-            ok = file:change_mode(Dir, 8#0700),
-            {skip, "running as root: directory permissions do not block writes"}
-    end.
+    Dir = filename:join(?config(priv_dir, Config), "merge_write_eisdir"),
+    ok = filelib:ensure_path(Dir),
+    ?assertMatch(
+        {error, {write_failed, Dir, _}},
+        rebar3_erli18n_prv_merge:write_po(Dir, ~"msgid \"\"\nmsgstr \"\"\n")
+    ).
 
 %% Exercises the `filelib:ensure_path/1` FAILURE arm of extract's `write_pots/2`:
 %% point `--pot-dir` at a path nested UNDER a regular file, so the pot dir cannot
@@ -527,34 +512,17 @@ extract_pot_dir_unwritable_returns_error(Config) ->
         rebar3_erli18n_prv_extract:do(state(Config, [{pot_dir, BlockedPotDir}]))
     ).
 
-%% Exercises the `filelib:ensure_dir/1` FAILURE arm of merge's `write_po/2`
-%% (distinct from the `file:write_file` eacces arm above). The LOCALE dir is made
-%% read-only so `ensure_dir` cannot CREATE the `LC_MESSAGES` subdir — yet the `.po`
-%% itself is genuinely absent, so `read_old` returns `enoent` (a brand-new locale,
-%% NOT a read error) and the WRITE path is reached. merge `do/1` must return
-%% `{error, _}` rather than badmatch-crash. Skips cleanly on a root host (where
-%% directory permissions do not block `mkdir`), and restores the mode via `after`
-%% so a crash cannot leave the tree unwritable for priv_dir teardown.
+%% `write_po/2`'s `filelib:ensure_dir` FAILURE arm (distinct from the
+%% `file:write_file` arm above): a target whose parent path component is a regular
+%% FILE yields `{error, enotdir}` — again a STRUCTURAL fault root cannot bypass — so
+%% the `LC_MESSAGES` dir cannot be created and the write is never attempted. Tested
+%% directly (white-box) for the same reason as the write arm: through `do/1`,
+%% `read_old` reports an `enotdir` `.po` path as a read error first.
 merge_ensure_dir_failure_returns_error(Config) ->
-    write_consumer(Config, greet_module([<<"Hello">>])),
-    Po = po_path(Config, "pt_BR", "default"),
-    LcMessages = filename:dirname(Po),
-    LocaleDir = filename:dirname(LcMessages),
-    ok = filelib:ensure_path(LocaleDir),
-    ok = file:change_mode(LocaleDir, 8#0500),
-    ProbeDir = filename:join(LocaleDir, "probe_dir"),
-    case file:make_dir(ProbeDir) of
-        {error, _} ->
-            %% Non-root: creating a subdir under the read-only locale dir is
-            %% genuinely blocked, so `ensure_dir` will fail.
-            try
-                Result = rebar3_erli18n_prv_merge:do(state(Config, [{locale, "pt_BR"}])),
-                ?assertMatch({error, _}, Result)
-            after
-                file:change_mode(LocaleDir, 8#0700)
-            end;
-        ok ->
-            ok = file:del_dir(ProbeDir),
-            ok = file:change_mode(LocaleDir, 8#0700),
-            {skip, "running as root: directory permissions do not block mkdir"}
-    end.
+    Blocker = filename:join(?config(priv_dir, Config), "merge_blocker_file"),
+    ok = file:write_file(Blocker, <<>>),
+    Path = filename:join([Blocker, "LC_MESSAGES", "default.po"]),
+    ?assertMatch(
+        {error, {write_failed, Path, _}},
+        rebar3_erli18n_prv_merge:write_po(Path, ~"msgid \"\"\nmsgstr \"\"\n")
+    ).
