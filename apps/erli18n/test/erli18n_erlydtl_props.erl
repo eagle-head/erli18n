@@ -31,21 +31,25 @@
     prop_decode_is_total/0,
     prop_decode_family_by_shape/0,
     prop_decode_count_is_integer/0,
-    prop_decode_binarizes_nonchardata/0
+    prop_decode_binarizes_nonchardata/0,
+    prop_decode_invalid_list_empty/0,
+    prop_fun_total_binary/0
 ]).
 
 -export([
     chardata_gen/0,
     nonchardata_gen/0,
+    invalid_list_gen/0,
     count_term_gen/0,
     phrase_gen/0,
+    fun_phrase_gen/0,
     dtl_locale_gen/0
 ]).
 
 %% No `-eqwalizer({nowarn_function, ...})` annotations are needed here: `decode/2`
-%% carries a precise `-spec` (`{plan(), term()}`), so eqwalizer fully checks each
-%% property body against it without a generator-boundary suppression — the
-%% structural outcome the project prefers over a nowarn.
+%% carries a precise `-spec` (`plan()`), so eqwalizer fully checks each property
+%% body against it without a generator-boundary suppression — the structural
+%% outcome the project prefers over a nowarn.
 
 %% =========================
 %% Properties
@@ -98,26 +102,30 @@ prop_decode_family_by_shape() ->
         end
     ).
 
-%% Regression guard for the non-integer-count crash path: the plural phrase
-%% `{S, {P, N}}` with an arbitrary `N` (float, `undefined`, binary, negative,
-%% atom) must always emit an `integer()` count, so erli18n's `is_integer/1`
-%% guard can never be reached with a non-integer.
+%% Regression guard for count normalization: the plural phrase `{S, {P, N}}` with
+%% an arbitrary `N` (float, `undefined`, binary, negative, atom) must emit exactly
+%% the NORMALIZED count — an integer kept verbatim, a float via `trunc/1`, anything
+%% else `1` — so erli18n's `is_integer/1` guard can never be reached with a
+%% non-integer AND the selected plural form is correct. Asserting the exact value
+%% (not merely `is_integer/1`) kills the `trunc -> round/ceil/floor` and the
+%% `is_integer(N) -> N` -> `abs(N)` mutants a weaker oracle would let survive.
 prop_decode_count_is_integer() ->
     ?FORALL(
         {S, P, N, Loc},
         {chardata_gen(), chardata_gen(), count_term_gen(), dtl_locale_gen()},
         begin
             Phrase = {S, {P, N}},
+            Want = expected_count(N),
             try erli18n_erlydtl:decode(Phrase, Loc) of
                 {ngettext, _M, _P, Count} ->
-                    is_integer(Count) orelse
-                        ct_fail("prop_decode_count_is_integer ngettext non-integer", [
-                            Count, Phrase, Loc
+                    Count =:= Want orelse
+                        ct_fail("prop_decode_count_is_integer ngettext wrong count", [
+                            Count, Want, Phrase, Loc
                         ]);
                 {npgettext, _Ctx, _M, _P, Count} ->
-                    is_integer(Count) orelse
-                        ct_fail("prop_decode_count_is_integer npgettext non-integer", [
-                            Count, Phrase, Loc
+                    Count =:= Want orelse
+                        ct_fail("prop_decode_count_is_integer npgettext wrong count", [
+                            Count, Want, Phrase, Loc
                         ]);
                 Other ->
                     ct_fail("prop_decode_count_is_integer unexpected plan", [Other, Phrase, Loc])
@@ -167,6 +175,56 @@ prop_decode_binarizes_nonchardata() ->
         end
     ).
 
+%% Regression guard for `from_chardata/1`'s error paths: a list `_(Var)` value that
+%% either RAISES `badarg` (a non-chardata element / improper list) or RETURNS an
+%% `{error,_,_}` tuple (bad encoding) in `unicode:characters_to_binary/3` must still
+%% decode to a `<<>>` msgid and never raise. Exercises BOTH the `catch` arm (the
+%% render-crash guard erlydtl cannot contain) and the `_NonBinary` error-tuple
+%% clause, with an exact `<<>>` oracle.
+prop_decode_invalid_list_empty() ->
+    ?FORALL(
+        {L, Loc},
+        {invalid_list_gen(), dtl_locale_gen()},
+        begin
+            try erli18n_erlydtl:decode(L, Loc) of
+                {gettext, M} ->
+                    M =:= <<>> orelse
+                        ct_fail("prop_decode_invalid_list_empty gettext not empty", [M, L, Loc]);
+                {pgettext, _Ctx, M} ->
+                    M =:= <<>> orelse
+                        ct_fail("prop_decode_invalid_list_empty pgettext not empty", [M, L, Loc]);
+                Other ->
+                    ct_fail("prop_decode_invalid_list_empty unexpected plan", [Other, L, Loc])
+            catch
+                Class:Reason:Stack ->
+                    ct_fail("prop_decode_invalid_list_empty crashed", [Class, Reason, Stack, L, Loc])
+            end
+        end
+    ).
+
+%% Full-fun TOTALITY (requires erli18n started — the property runner does so). Over
+%% every phrase shape — INCLUDING a badarg-raising list — and every locale shape,
+%% the fun from `translation_fun/1` returns a `binary()` and never raises out of
+%% erlydtl's throw-only try. This quantifies `run/3` + `resolve_locale/1` +
+%% `from_chardata/1`'s catch, which the pure `decode/2` properties never reach. The
+%% `web` domain is deliberately unloaded, so every lookup misses and echoes a binary
+%% msgid — totality holds without a catalog.
+prop_fun_total_binary() ->
+    F = erli18n_erlydtl:translation_fun(web),
+    ?FORALL(
+        {Phrase, Loc},
+        {fun_phrase_gen(), dtl_locale_gen()},
+        begin
+            try F(Phrase, Loc) of
+                R when is_binary(R) -> true;
+                Other -> ct_fail("prop_fun_total_binary non-binary", [Other, Phrase, Loc])
+            catch
+                Class:Reason:Stack ->
+                    ct_fail("prop_fun_total_binary crashed", [Class, Reason, Stack, Phrase, Loc])
+            end
+        end
+    ).
+
 %% =========================
 %% Generators
 %% =========================
@@ -187,17 +245,36 @@ chardata_gen() ->
         [16#110000]
     ]).
 
-%% The runtime `_(Var)` case: a resolved template value that is NOT chardata —
-%% a bare integer, atom, tuple, or map. `unicode:characters_to_binary/1` raises
-%% `badarg` on each, so this drives `bin/1`'s try/catch fallback.
+%% The runtime `_(Var)` case: a resolved template value that is NOT chardata and
+%% NOT a list — a bare integer, atom, tuple, or map. These hit `bin(_Other)`
+%% directly (they never enter `unicode:characters_to_binary/1`) and must map to
+%% `<<>>`.
 nonchardata_gen() ->
     oneof([42, -1, an_atom, {a, b}, #{x => 1}]).
+
+%% A runtime `_(Var)` value that IS a list but is NOT valid chardata: a list with a
+%% non-chardata element (a tuple/atom), PLUS the invalid-encoding lists. The first
+%% three make `unicode:characters_to_binary/3` RAISE `badarg` — the ONLY inputs that
+%% exercise `from_chardata/1`'s `catch` arm, the render-crash guard erlydtl cannot
+%% contain (it calls the fun outside its throw-only try); the last two RETURN an
+%% `{error,_,_}` tuple. Every one must map to `<<>>`, so this generator pins both the
+%% catch and the error-tuple branches. (An improper list like `[$a | $b]` also
+%% raises, but the literal is rejected by eqwalizer's list typing; a tuple element
+%% reaches the identical badarg path.)
+invalid_list_gen() ->
+    oneof([
+        [{a, b}],
+        [an_atom],
+        ["ok", {a, b}],
+        [16#D800],
+        [16#110000]
+    ]).
 
 %% An erlydtl `count` expression as it reaches the fun uncoerced: an integer
 %% (incl. zero/negative), a float, `undefined` (missing template var), a binary,
 %% or a foreign atom. `count/1` must fold every one of these to an `integer()`.
 count_term_gen() ->
-    oneof([0, 1, 3, -2, 2.5, undefined, ~"3", nan_atom]).
+    oneof([0, 1, 3, -2, 1.5, 2.5, -2.5, undefined, ~"3", nan_atom]).
 
 %% A phrase at the `translation_fun` boundary: plain chardata (`{% trans %}` /
 %% `{% blocktrans %}`), a non-chardata runtime value (`_(Var)`), or the counted
@@ -208,6 +285,12 @@ phrase_gen() ->
         nonchardata_gen(),
         {chardata_gen(), {chardata_gen(), count_term_gen()}}
     ]).
+
+%% A phrase for the FULL-fun totality property: every `phrase_gen()` shape PLUS a
+%% badarg-raising / invalid-encoding list, so the fun is quantified over the whole
+%% trust boundary including the input class that reaches `from_chardata/1`'s catch.
+fun_phrase_gen() ->
+    oneof([phrase_gen(), invalid_list_gen()]).
 
 %% The erlydtl `locale` second argument: a binary/string bare locale, erlydtl's
 %% default atom `default`, a foreign atom, or the `{Locale, Context}` pair a tag
@@ -267,6 +350,14 @@ is_plural_shape(_Other) -> false.
 -spec is_context_locale(term()) -> boolean().
 is_context_locale({_Loc, _Ctx}) -> true;
 is_context_locale(_Other) -> false.
+
+%% The integer `erli18n_erlydtl:count/1` must produce for a raw erlydtl count term:
+%% an integer verbatim, a float truncated toward zero, anything else the singular
+%% index 1. Mirrors the production clause so the property pins the exact value.
+-spec expected_count(term()) -> integer().
+expected_count(N) when is_integer(N) -> N;
+expected_count(N) when is_float(N) -> trunc(N);
+expected_count(_Other) -> 1.
 
 ct_fail(Label, Args) ->
     ct:pal("~s: ~p~n", [Label, Args]),

@@ -60,7 +60,9 @@
     erlydtl_decode_is_total/1,
     erlydtl_decode_family_by_shape/1,
     erlydtl_decode_count_is_integer/1,
-    erlydtl_decode_binarizes_nonchardata/1
+    erlydtl_decode_binarizes_nonchardata/1,
+    erlydtl_decode_invalid_list_empty/1,
+    erlydtl_fun_total_binary/1
 ]).
 
 %% Number of QuickCheck runs per property. 200 = release-blocking floor
@@ -100,7 +102,9 @@ all() ->
         erlydtl_decode_is_total,
         erlydtl_decode_family_by_shape,
         erlydtl_decode_count_is_integer,
-        erlydtl_decode_binarizes_nonchardata
+        erlydtl_decode_binarizes_nonchardata,
+        erlydtl_decode_invalid_list_empty,
+        erlydtl_fun_total_binary
     ].
 
 init_per_suite(Config) ->
@@ -228,6 +232,12 @@ erlydtl_decode_count_is_integer(_Config) ->
 
 erlydtl_decode_binarizes_nonchardata(_Config) ->
     run_property(erli18n_erlydtl_props:prop_decode_binarizes_nonchardata()).
+
+erlydtl_decode_invalid_list_empty(_Config) ->
+    run_property(erli18n_erlydtl_props:prop_decode_invalid_list_empty()).
+
+erlydtl_fun_total_binary(_Config) ->
+    run_property(erli18n_erlydtl_props:prop_fun_total_binary()).
 
 %% =========================
 %% Helpers

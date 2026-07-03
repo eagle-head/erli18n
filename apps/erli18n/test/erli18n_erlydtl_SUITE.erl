@@ -37,6 +37,8 @@
     plural_one/1,
     plural_two/1,
     plural_many/1,
+    plural_float_selects_by_trunc/1,
+    plural_negative_selects_singular/1,
     plural_miss_is_two_form/1,
     context_plural_one/1,
     context_plural_many/1,
@@ -61,6 +63,8 @@ all() ->
         plural_one,
         plural_two,
         plural_many,
+        plural_float_selects_by_trunc,
+        plural_negative_selects_singular,
         plural_miss_is_two_form,
         context_plural_one,
         context_plural_many,
@@ -174,6 +178,29 @@ plural_many(_Config) ->
     Mod = compile(t_count(), erlydtl_ct_plural_many),
     Out = render_to_bin(Mod, [{items, 3}], [{translation_fun, tfun()}, {locale, ~"pt_BR"}]),
     ?assert(contains(Out, ~"mensagens")),
+    ok.
+
+plural_float_selects_by_trunc(_Config) ->
+    %% erlydtl passes a float count uncoerced; count/1 selects via trunc/1. items=2.5
+    %% -> trunc 2 (> 1) -> PLURAL; items=1.5 -> trunc 1 (not > 1) -> SINGULAR (erlydtl
+    %% still interpolates the ORIGINAL float into {{ n }}). Pins the trunc rounding
+    %% mode: round/ceil would flip 1.5 to the plural form.
+    ModP = compile(t_count(), erlydtl_ct_plural_float_p),
+    OutP = render_to_bin(ModP, [{items, 2.5}], [{translation_fun, tfun()}, {locale, ~"pt_BR"}]),
+    ?assert(contains(OutP, ~"mensagens")),
+    ModS = compile(t_count(), erlydtl_ct_plural_float_s),
+    OutS = render_to_bin(ModS, [{items, 1.5}], [{translation_fun, tfun()}, {locale, ~"pt_BR"}]),
+    ?assert(contains(OutS, ~"mensagem")),
+    ?assertNot(contains(OutS, ~"mensagens")),
+    ok.
+
+plural_negative_selects_singular(_Config) ->
+    %% A negative count is kept verbatim; -2 > 1 is false, so the SINGULAR form is
+    %% selected. Guards against a count(N) -> abs(N) regression.
+    Mod = compile(t_count(), erlydtl_ct_plural_negative),
+    Out = render_to_bin(Mod, [{items, -2}], [{translation_fun, tfun()}, {locale, ~"pt_BR"}]),
+    ?assert(contains(Out, ~"mensagem")),
+    ?assertNot(contains(Out, ~"mensagens")),
     ok.
 
 plural_miss_is_two_form(_Config) ->
